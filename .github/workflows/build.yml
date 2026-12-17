@@ -1,0 +1,58 @@
+name: Downloader - Windows 11
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download FFmpeg and Deno
+        shell: cmd
+        run: |
+          mkdir bin
+          echo Downloading FFmpeg...
+          curl -L -o ffmpeg.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          tar -xf ffmpeg.zip --strip-components=2 -C bin "*/bin/ffmpeg.exe"
+          del ffmpeg.zip
+          
+          echo Downloading Deno...
+          curl -L -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip
+          tar -xf deno.zip -C bin deno.exe
+          del deno.zip
+
+      - name: Build with PyInstaller
+        run: |
+          python -m PyInstaller --noconfirm --onefile --windowed --name Downloader --icon assets\icon.ico --collect-all yt_dlp_ejs --add-binary "bin\deno.exe;." --add-binary "bin\ffmpeg.exe;." Downloader.py
+
+      - name: Upload EXE as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Downloader-Windows
+          path: dist/Downloader.exe
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Downloader.exe
